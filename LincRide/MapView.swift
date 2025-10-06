@@ -35,6 +35,13 @@ struct MapView: View {
                                     .foregroundColor(.blue)
                                     .font(.title2)
                             }
+                        } else if !locationManager.isLocationLoading {
+                            // Show default location when user location is not available
+                            Annotation("Default Location", coordinate: locationManager.getCurrentLocationCoordinate()) {
+                                Image(systemName: "location.circle")
+                                    .foregroundColor(.gray)
+                                    .font(.title2)
+                            }
                         }
                         
                         // POI annotations
@@ -87,19 +94,20 @@ struct MapView: View {
                     // Search Button
                     Button(action: searchNearbyPOIs) {
                         HStack {
-                            if searchService.isLoading {
+                            if searchService.isLoading || locationManager.isLocationLoading {
                                 ProgressView()
                                     .scaleEffect(0.8)
                             } else {
                                 Image(systemName: "magnifyingglass")
                             }
-                            Text("Search Nearby")
+                            Text(locationManager.isLocationLoading ? "Getting Location..." : "Search Nearby")
                         }
                         .foregroundColor(.white)
                         .padding()
                         .background(Color.blue)
                         .cornerRadius(10)
                     }
+                    .disabled(searchService.isLoading || locationManager.isLocationLoading)
                     .padding(.horizontal)
                 }
             }
@@ -114,6 +122,7 @@ struct MapView: View {
             }
             .onAppear {
                 locationManager.requestLocationPermission()
+                locationManager.startLocationUpdates()
             }
             .sheet(isPresented: $showingPOIDetail) {
                 if let poi = selectedPOI {
@@ -122,30 +131,27 @@ struct MapView: View {
                     }
                 }
             }
-            .alert("Error", isPresented: .constant(searchService.errorMessage != nil)) {
+            .alert("Error", isPresented: .constant(searchService.errorMessage != nil || locationManager.locationError != nil)) {
                 Button("OK") {
                     searchService.errorMessage = nil
+                    locationManager.locationError = nil
                 }
             } message: {
-                Text(searchService.errorMessage ?? "")
+                Text(searchService.errorMessage ?? locationManager.locationError ?? "")
             }
         }
     }
     
     private func searchNearbyPOIs() {
-        guard let location = locationManager.location else {
-            searchService.errorMessage = "Location not available"
-            return
-        }
-        searchService.searchNearbyPOIs(category: selectedCategory, center: location.coordinate)
+        // Use the improved location handling
+        let coordinate = locationManager.getCurrentLocationCoordinate()
+        searchService.searchNearbyPOIs(category: selectedCategory, center: coordinate)
     }
     
     private func performSearch() {
-        guard let location = locationManager.location else {
-            searchService.errorMessage = "Location not available"
-            return
-        }
-        searchService.searchWithQuery(searchText, center: location.coordinate)
+        // Use the improved location handling
+        let coordinate = locationManager.getCurrentLocationCoordinate()
+        searchService.searchWithQuery(searchText, center: coordinate)
         showingSearchSuggestions = false
     }
     

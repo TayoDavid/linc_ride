@@ -15,10 +15,15 @@ class LocationManager: NSObject, ObservableObject {
     
     @Published var location: CLLocation?
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
+    @Published var isLocationLoading = false
+    @Published var locationError: String?
     @Published var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 6.5263286, longitude: 3.3868548),
         span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
     )
+    
+    // Default location (Lagos, Nigeria)
+    private let defaultLocation = CLLocation(latitude: 6.5263286, longitude: 3.3868548)
     
     override init() {
         super.init()
@@ -36,11 +41,23 @@ class LocationManager: NSObject, ObservableObject {
             requestLocationPermission()
             return
         }
+        
+        isLocationLoading = true
+        locationError = nil
         locationManager.startUpdatingLocation()
     }
     
     func stopLocationUpdates() {
         locationManager.stopUpdatingLocation()
+        isLocationLoading = false
+    }
+    
+    func getCurrentLocation() -> CLLocation? {
+        return location ?? defaultLocation
+    }
+    
+    func getCurrentLocationCoordinate() -> CLLocationCoordinate2D {
+        return getCurrentLocation()?.coordinate ?? defaultLocation.coordinate
     }
 }
 
@@ -49,6 +66,8 @@ extension LocationManager: CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         self.location = location
+        self.isLocationLoading = false
+        self.locationError = nil
         
         DispatchQueue.main.async {
             self.region = MKCoordinateRegion(
@@ -67,7 +86,8 @@ extension LocationManager: CLLocationManagerDelegate {
         case .authorizedWhenInUse, .authorizedAlways:
             startLocationUpdates()
         case .denied, .restricted:
-            print("Location access denied")
+            self.isLocationLoading = false
+            self.locationError = "Location access denied. Please enable location access in Settings to search for nearby places."
         case .notDetermined:
             requestLocationPermission()
         @unknown default:
@@ -76,6 +96,9 @@ extension LocationManager: CLLocationManagerDelegate {
     }
     
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        print("Location error: \(error.localizedDescription)")
+        DispatchQueue.main.async {
+            self.isLocationLoading = false
+            self.locationError = "Failed to get location: \(error.localizedDescription)"
+        }
     }
 }
